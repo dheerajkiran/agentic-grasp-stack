@@ -6,6 +6,7 @@ names (panda_joint1..7, panda_finger_joint1/2, panda_grasptarget) are hardcoded.
 """
 
 from dataclasses import dataclass
+from time import sleep
 
 import pybullet as p
 
@@ -30,8 +31,14 @@ class Pose:
 
 
 class PandaRobot:
-    def __init__(self, base_position: tuple[float, float, float] = ROBOT_BASE_POSITION):
+    def __init__(
+        self,
+        base_position: tuple[float, float, float] = ROBOT_BASE_POSITION,
+        *,
+        pace_motion: bool = False,
+    ):
         self.base_position = base_position
+        self.pace_motion = pace_motion
         self.body_id: int | None = None
         self.arm_joint_indices: list[int] = []
         self.finger_joint_indices: list[int] = []
@@ -108,7 +115,7 @@ class PandaRobot:
                 p.POSITION_CONTROL,
                 targetPositions=arm_targets,
             )
-            p.stepSimulation()
+            self._step_motion()
 
     def set_gripper(self, width: float, force: float = 20.0, steps: int = 60) -> None:
         p.setJointMotorControlArray(
@@ -119,10 +126,15 @@ class PandaRobot:
             forces=[force, force],
         )
         for _ in range(steps):
-            p.stepSimulation()
+            self._step_motion()
 
     def open_gripper(self) -> None:
         self.set_gripper(GRIPPER_OPEN_WIDTH)
 
     def close_gripper(self) -> None:
         self.set_gripper(GRIPPER_CLOSED_WIDTH)
+
+    def _step_motion(self) -> None:
+        p.stepSimulation()
+        if self.pace_motion:
+            sleep(p.getPhysicsEngineParameters()["fixedTimeStep"])

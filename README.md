@@ -197,6 +197,20 @@ The CLI uses one Claude API call to plan and, with `--execute`, one more per
 step that reaches grounding. A live single-step run placed the red cube
 16.6 mm from its target.
 
+### Type instructions while watching the simulation
+
+On the graphical desktop, start the instruction panel with your Claude API
+key exported:
+
+```bash
+PYTHONPATH=src .venv/bin/python scripts/run_grasp_gui.py
+```
+
+Type an instruction in **Panda instructions** and press Enter or click
+**Run instruction**. PyBullet opens in a separate window and keeps the same
+scene between commands. Close the instruction panel to end the session.
+Each instruction uses the same Claude API calls as the Planner CLI.
+
 ## Phase 6: Visual placement verifier
 
 The Planner CLI moves the arm back to its observation pose after each

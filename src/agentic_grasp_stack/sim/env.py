@@ -28,7 +28,7 @@ class GraspEnv:
     def __init__(self, gui: bool = True):
         self.gui = gui
         self.client_id: int | None = None
-        self.robot = PandaRobot()
+        self.robot = PandaRobot(pace_motion=gui)
         self.table_id: int | None = None
         self.surface_z: float = 0.0
         self.cubes: CubeSet | None = None
