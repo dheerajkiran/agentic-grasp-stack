@@ -14,14 +14,12 @@ setup(
     zip_safe=True,
     maintainer="Dheeraj Kiran",
     maintainer_email="denna@asu.edu",
-    description=(
-        "Publishes Mac-side Grounding DINO perception detections "
-        "(JSON hand-off file) onto a ROS2 topic."
-    ),
+    description="ROS2 perception publishing and tabletop manipulation workflow.",
     license="MIT",
     tests_require=["pytest"],
     entry_points={
         "console_scripts": [
+            "grasp_workflow = agentic_grasp_stack_perception.workflow_node:main",
             "detection_publisher = agentic_grasp_stack_perception.detection_publisher_node:main",
         ],
     },

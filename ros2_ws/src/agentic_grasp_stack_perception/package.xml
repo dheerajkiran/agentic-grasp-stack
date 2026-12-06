@@ -4,10 +4,8 @@
   <name>agentic_grasp_stack_perception</name>
   <version>0.1.0</version>
   <description>
-    Publishes Grounding DINO perception detections (produced on a separate
-    macOS host and handed off as a JSON file) onto a ROS2 topic inside this
-    VM. Bridges the Mac-side perception agent to ROS2 for later Grounding/
-    Execution agents to consume.
+    ROS2 nodes for publishing perception snapshots and running the tabletop
+    manipulation workflow.
   </description>
   <maintainer email="denna@asu.edu">Dheeraj Kiran</maintainer>
   <license>MIT</license>

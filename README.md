@@ -1,14 +1,12 @@
 # Agentic Grasp Stack
 
-A simulated Franka Panda arm executes free-form natural-language instructions
-via a team of coordinating agents (Planner, Perception, Grounding, Execution,
-Verifier) communicating over ROS2 topics, with a closed observe → act →
-verify → replan loop — rather than one monolithic model or a scripted demo.
+A simulated Franka Panda arm executes natural-language tabletop instructions
+through Planner, Perception, Grounding, Execution and Verifier agents. The
+workflow observes the result of each move and can replan a failed placement.
+A ROS2 node accepts instructions and publishes the agent outputs.
 
-**Status: Phase 5 standalone planner checkpoint implemented.** Phase 2 (3 slices) done. Built
-incrementally, each slice verified before the next. ROS2 exists for real (see
-Phase 2 slice 3), but only inside a UTM VM — no rclpy on the macOS dev
-machine, by design.
+**Status: Phases 1–8 implemented.** The standalone CLI and ROS2 workflow
+share the same execution loop.
 
 ## Phase 1 scope (done)
 
@@ -188,9 +186,9 @@ uv run scripts/run_planner_agent.py --headless --execute \
     --instruction "Move the red block to x=0.55, y=0, then the blue block to x=0.63, y=-0.23"
 ```
 
-The default mode prints the plan. With `--execute`, the CLI renders a fresh
-image for each step, grounds that step against the current detections, and
-executes it in the same simulation. If a step cannot proceed, execution stops
+The default mode prints the plan. With `--execute`, the CLI grounds each step against
+the current detections, executes it in the same simulation, and verifies the
+placement before continuing. If a step cannot proceed, execution stops
 and any completed moves remain in effect. The agent supports explicit XY
 destinations and the default drop point for a single move. Stacking and
 destinations relative to another object are deferred.
@@ -198,6 +196,63 @@ destinations relative to another object are deferred.
 The CLI uses one Claude API call to plan and, with `--execute`, one more per
 step that reaches grounding. A live single-step run placed the red cube
 16.6 mm from its target.
+
+## Phase 6: Visual placement verifier
+
+The Planner CLI moves the arm back to its observation pose after each
+placement and runs Grounding DINO on a fresh image. The Verifier checks that
+the selected cube's unique label is present and that its measured tabletop XY
+position is within 20 mm of the target. The next step uses those same fresh
+detections. A missing or ambiguous cube stops the plan. A measured placement
+miss triggers the Phase 7 recovery attempt.
+
+Verification uses the existing overhead camera and estimates XY on the known
+table plane. This checkpoint verifies planar placement of uniquely labeled
+cubes. It adds no Claude API calls.
+
+## Phase 7: Closed-loop recovery
+
+When verification measures a miss, the workflow plans one corrective pick
+from the same cube's newly observed pose to the original destination. It
+verifies the second placement before continuing. Missing or ambiguous
+observations, blocked destinations, and repeated misses stop the plan.
+Previously verified steps remain complete. Recovery uses the fresh detection
+directly, so it needs no additional Claude call.
+
+## Phase 8: ROS2 workflow
+
+The `grasp_workflow` node accepts plain-text `std_msgs/String` instructions
+and executes them in a headless PyBullet scene. A single node runs the agents
+in order. Each stage publishes JSON in `std_msgs/String` on
+`/grasp_workflow/{plan,perception,grounding,execution,verification,replan,status}`.
+Events for one instruction share the same generated `run_id`. Status reports
+`running`, then `succeeded` or `failed`. The Phase 2 file publisher can still
+run independently.
+
+On a host with ROS2 Jazzy and the Python project environment installed, build
+the package and run the node with a Python interpreter that can import both
+the project dependencies and ROS2 bindings. The example assumes
+`ANTHROPIC_API_KEY` is already exported.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+colcon build --base-paths ros2_ws/src --packages-select agentic_grasp_stack_perception
+source install/setup.bash
+uv run python -m agentic_grasp_stack_perception.workflow_node
+```
+
+In another ROS2 terminal, subscribe to status before submitting a command.
+The instruction executes immediately and uses the normal Claude API calls.
+
+```bash
+ros2 topic echo /grasp_workflow/status
+# In a separate terminal:
+ros2 topic pub --once /grasp_workflow/instruction std_msgs/msg/String \
+    "{data: 'Move the red block to x=0.55, y=0'}"
+```
+
+Each instruction starts a new scene. To use a randomized scene, start the node
+with `--ros-args -p randomize:=true -p seed:=7`. The default scene is fixed.
 
 ## Quick start
 
