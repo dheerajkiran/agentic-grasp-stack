@@ -1,5 +1,6 @@
 """Validate planner responses and the ordered execution handoff."""
 
+import json
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -108,3 +109,42 @@ def test_retry_uses_new_index_for_same_cube(monkeypatch):
     assert execute.call_args.args[2].matched_index == 1
     assert execute.call_args.args[3] == (0.55, 0.0)
     assert [call.args[0] for call in report.call_args_list].count("replan") == 1
+
+
+def test_planner_sends_current_labels_and_world_positions(monkeypatch):
+    detection = {
+        "label": "red cube",
+        "position": {"x": 0.45, "y": -0.15, "z": 0.02},
+        "box_px": {"x0": 10},
+    }
+    result = agent.PickPlacePlan(
+        steps=[agent.BetweenStep(expression="green cube", first_color="red", second_color="blue")],
+        explanation="",
+    )
+    client = Mock()
+    client.messages.parse.return_value = SimpleNamespace(parsed_output=result)
+    monkeypatch.setattr(agent, "get_client", lambda: client)
+
+    assert agent.plan_instruction("Move green between red and blue", [detection]) is result
+    message = client.messages.parse.call_args.kwargs["messages"][0]
+    assert json.loads(message["content"]) == {
+        "instruction": "Move green between red and blue",
+        "detections": [{"label": "red cube", "position": detection["position"]}],
+    }
+
+
+def test_between_destination_uses_current_anchor_positions():
+    move = agent.BetweenStep(expression="green cube", first_color="red", second_color="blue")
+    detections = [
+        {"label": "red cube", "position": {"x": 0.45, "y": -0.15}},
+        {"label": "blue cube", "position": {"x": 0.60, "y": -0.15}},
+    ]
+    assert workflow.destination_xy(move, detections, "green cube") == pytest.approx((0.525, -0.15))
+
+    detections[0]["position"]["y"] = 0.15
+    assert workflow.destination_xy(move, detections, "green cube") == pytest.approx((0.525, 0.0))
+
+    with pytest.raises(ValueError, match="moved cube"):
+        workflow.destination_xy(move, detections, "red cube")
+    with pytest.raises(ValueError, match="exactly one blue cube"):
+        workflow.destination_xy(move, detections[:1], "green cube")

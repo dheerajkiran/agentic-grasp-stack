@@ -5,9 +5,9 @@ from threading import Thread
 import tkinter as tk
 from tkinter import ttk
 
-from agentic_grasp_stack.planner.agent import plan_instruction
+from agentic_grasp_stack.planner.agent import describe_step
 from agentic_grasp_stack.sim.env import GraspEnv
-from agentic_grasp_stack.workflow import execute_plan_in_scene
+from agentic_grasp_stack.workflow import run_instruction_in_scene
 
 
 def run_simulation(commands: Queue[str | None], updates: Queue[tuple[str, str]]) -> None:
@@ -15,6 +15,9 @@ def run_simulation(commands: Queue[str | None], updates: Queue[tuple[str, str]])
     env = GraspEnv(gui=True)
 
     def report(stage: str, data: dict) -> None:
+        if stage == "plan":
+            for step in data["steps"]:
+                updates.put(("progress", describe_step(step)))
         if stage in {"verification", "replan"}:
             updates.put(("progress", data["detail"]))
 
@@ -24,10 +27,7 @@ def run_simulation(commands: Queue[str | None], updates: Queue[tuple[str, str]])
         updates.put(("ready", "Ready for an instruction."))
         while (instruction := commands.get()) is not None:
             try:
-                plan = plan_instruction(instruction)
-                for step in plan.steps:
-                    updates.put(("progress", f"{step.expression} → ({step.place_x:g}, {step.place_y:g})"))
-                execute_plan_in_scene(plan, env, report=report)
+                run_instruction_in_scene(instruction, env, report=report)
             except Exception as exc:
                 updates.put(("ready", f"Stopped: {exc}"))
             else:

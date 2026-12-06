@@ -177,8 +177,9 @@ standalone checkpoint.
 ## Phase 5: Standalone planner agent
 
 The Planner turns a natural-language instruction into up to four ordered
-pick-and-place steps. Each step contains an object reference and a destination
-in tabletop XY meters.
+pick-and-place steps. Claude receives the instruction and the camera-detected cube labels
+and world coordinates. A destination can be a tabletop XY point or the
+midpoint between two named cube colors.
 
 ```bash
 uv run scripts/run_planner_agent.py --instruction "Move the red block to x=0.55, y=0"
@@ -190,8 +191,10 @@ The default mode prints the plan. With `--execute`, the CLI grounds each step ag
 the current detections, executes it in the same simulation, and verifies the
 placement before continuing. If a step cannot proceed, execution stops
 and any completed moves remain in effect. The agent supports explicit XY
-destinations and the default drop point for a single move. Stacking and
-destinations relative to another object are deferred.
+destinations, the default drop point for a single move, and commands such as
+“Move the green cube between the blue and red cubes.” The midpoint is
+recomputed from fresh detections, and the same clearance checks apply.
+Stacking remains deferred.
 
 The CLI uses one Claude API call to plan and, with `--execute`, one more per
 step that reaches grounding. A live single-step run placed the red cube

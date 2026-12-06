@@ -5,8 +5,8 @@ import sys
 
 import anthropic
 
-from agentic_grasp_stack.planner.agent import plan_instruction
-from agentic_grasp_stack.workflow import execute_plan
+from agentic_grasp_stack.planner.agent import describe_step
+from agentic_grasp_stack.workflow import open_scene, run_instruction_in_scene
 
 
 def main() -> int:
@@ -18,16 +18,18 @@ def main() -> int:
     parser.add_argument("--seed", type=int)
     args = parser.parse_args()
 
+    def report(stage: str, data: dict) -> None:
+        if stage == "plan":
+            for index, step in enumerate(data["steps"], start=1):
+                print(f"{index}. {describe_step(step)}")
+        if stage in {"verification", "replan"}:
+            print(data["detail"])
+
     try:
-        plan = plan_instruction(args.instruction)
-        for index, step in enumerate(plan.steps, start=1):
-            print(f"{index}. {step.expression!r} → ({step.place_x:.3f}, {step.place_y:.3f})")
-        if args.execute:
-            execute_plan(
-                plan, headless=args.headless, randomize=args.randomize, seed=args.seed,
-                report=lambda stage, data: print(data["detail"])
-                if stage in {"verification", "replan"} else None,
-            )
+        with open_scene(
+            headless=args.headless or not args.execute, randomize=args.randomize, seed=args.seed
+        ) as env:
+            run_instruction_in_scene(args.instruction, env, execute=args.execute, report=report)
     except (ValueError, anthropic.APIError) as exc:
         print(f"PLANNER STOPPED: {exc}", file=sys.stderr)
         return 1

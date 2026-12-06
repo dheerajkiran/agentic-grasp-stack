@@ -8,8 +8,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 
-from agentic_grasp_stack.planner.agent import plan_instruction
-from agentic_grasp_stack.workflow import execute_plan
+from agentic_grasp_stack.workflow import open_scene, run_instruction_in_scene
 
 
 class WorkflowNode(Node):
@@ -35,15 +34,12 @@ class WorkflowNode(Node):
 
         report("status", {"status": "running"})
         try:
-            plan = plan_instruction(message.data)
-            report("plan", plan.model_dump())
             seed = self.get_parameter("seed").value
-            execute_plan(
-                plan,
+            with open_scene(
                 randomize=self.get_parameter("randomize").value,
                 seed=None if seed == -1 else seed,
-                report=report,
-            )
+            ) as env:
+                run_instruction_in_scene(message.data, env, report=report)
         except (ValueError, anthropic.APIError) as exc:
             report("status", {"status": "failed", "detail": str(exc)})
             self.get_logger().warning(f"Run {run_id} failed: {exc}")
