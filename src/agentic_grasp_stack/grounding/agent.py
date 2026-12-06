@@ -9,20 +9,10 @@ output path (see the claude-api skill).
 
 from typing import Literal
 
-import anthropic
 from pydantic import BaseModel
 
+from agentic_grasp_stack.claude import get_client as _get_client
 from agentic_grasp_stack.config.grounding_config import GROUNDING_CONFIG
-
-_client: anthropic.Anthropic | None = None
-
-
-def _get_client() -> anthropic.Anthropic:
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic()
-    return _client
-
 
 class GroundingResult(BaseModel):
     matched_index: int | None

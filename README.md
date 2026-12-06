@@ -5,7 +5,7 @@ via a team of coordinating agents (Planner, Perception, Grounding, Execution,
 Verifier) communicating over ROS2 topics, with a closed observe → act →
 verify → replan loop — rather than one monolithic model or a scripted demo.
 
-**Status: Phase 3 (in progress) of 8.** Phase 2 (3 slices) done. Built
+**Status: Phase 5 standalone planner checkpoint implemented.** Phase 2 (3 slices) done. Built
 incrementally, each slice verified before the next. ROS2 exists for real (see
 Phase 2 slice 3), but only inside a UTM VM — no rclpy on the macOS dev
 machine, by design.
@@ -156,6 +156,49 @@ API call has **not** been confirmed to produce a correct result — that needs
 an API key, which doesn't exist on this dev machine. Not done until run for
 real and checked.
 
+## Phase 4: Standalone execution agent
+
+Run one pick-and-place in PyBullet. The CLI renders the active scene, grounds
+the referring expression against its detections, then uses the selected
+detection's estimated world pose for the grasp. Supply the destination as
+tabletop XY coordinates in meters. The default destination is `(0.55, 0.0)`.
+
+```bash
+uv run scripts/run_execution_agent.py --headless --expression "the red block"
+uv run scripts/run_execution_agent.py --headless --expression "the blue block" \
+    --place-x 0.55 --place-y 0.0
+```
+
+The CLI uses the same Claude credentials as the grounding CLI. Use
+`--randomize --seed 7` for a repeatable randomized layout. Execution skips
+commands with no grounded match or with a destination outside the workspace
+or too close to another detection. The completion message reports that the
+motion ran. Placement verification and ROS2 integration are outside this
+standalone checkpoint.
+
+## Phase 5: Standalone planner agent
+
+The Planner turns a natural-language instruction into up to four ordered
+pick-and-place steps. Each step contains an object reference and a destination
+in tabletop XY meters.
+
+```bash
+uv run scripts/run_planner_agent.py --instruction "Move the red block to x=0.55, y=0"
+uv run scripts/run_planner_agent.py --headless --execute \
+    --instruction "Move the red block to x=0.55, y=0, then the blue block to x=0.63, y=-0.23"
+```
+
+The default mode prints the plan. With `--execute`, the CLI renders a fresh
+image for each step, grounds that step against the current detections, and
+executes it in the same simulation. If a step cannot proceed, execution stops
+and any completed moves remain in effect. The agent supports explicit XY
+destinations and the default drop point for a single move. Stacking and
+destinations relative to another object are deferred.
+
+The CLI uses one Claude API call to plan and, with `--execute`, one more per
+step that reaches grounding. A live single-step run placed the red cube
+16.6 mm from its target.
+
 ## Quick start
 
 Requires [`uv`](https://docs.astral.sh/uv/) (`brew install uv`).
@@ -234,9 +277,6 @@ ros2_ws/src/agentic_grasp_stack_perception/   # ROS2 package -- runs in the VM, 
 └── agentic_grasp_stack_perception/detection_publisher_node.py
 ```
 
-`env.py` and `robot.py` are the reusable core: a future ROS2 node wraps
-`GraspEnv` unchanged, and a future Execution agent calls
-`robot.move_to_pose()` / `robot.set_gripper()` directly instead of the
-hardcoded state machine in `motion.py`. The Planner agent (Phase 5) will
-reuse `grounding/agent.py`'s Claude-calling pattern (lazy client singleton +
-`messages.parse` structured output).
+The standalone execution and planner CLIs share the same Cartesian motion
+primitive in `sim/motion.py`. Grounding and planning share a lazy Claude API
+client and use `messages.parse` for structured output.
