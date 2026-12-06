@@ -1,11 +1,13 @@
-"""Parsing/validation tests for grounding/agent.py -- monkeypatches the
-Claude client so these run with zero network access or API cost, mirroring
-test_perception_agent.py's detect() monkeypatch pattern. The live API call
-itself is NOT exercised here (no ANTHROPIC_API_KEY on this machine) --
-scripts/run_grounding_agent.py is the one to run for that."""
+"""Exercise grounding validation and SDK parsing without network access."""
 
+import json
 from types import SimpleNamespace
 
+import anthropic
+import httpx2
+import pytest
+
+from agentic_grasp_stack.config.grounding_config import GROUNDING_CONFIG
 from agentic_grasp_stack.grounding import agent as agent_module
 from agentic_grasp_stack.grounding.agent import GroundingResult
 
@@ -26,7 +28,7 @@ DETECTIONS = [
 
 
 class _FakeMessages:
-    def __init__(self, result: GroundingResult):
+    def __init__(self, result: GroundingResult | None):
         self._result = result
 
     def parse(self, **kwargs):
@@ -34,7 +36,7 @@ class _FakeMessages:
 
 
 class _FakeClient:
-    def __init__(self, result: GroundingResult):
+    def __init__(self, result: GroundingResult | None):
         self.messages = _FakeMessages(result)
 
 
@@ -84,3 +86,77 @@ def test_resolve_reference_passes_through_no_match(monkeypatch):
 
     assert result.matched_index is None
     assert result.reasoning == "No green object in the scene."
+
+
+@pytest.mark.parametrize(
+    ("parsed_output", "reason"),
+    [
+        (None, "no structured grounding result"),
+        (
+            GroundingResult(
+                matched_index=1,
+                matched_label="red cube",
+                reasoning="Only red cube.",
+                confidence="high",
+            ),
+            "disagrees",
+        ),
+        (
+            GroundingResult(
+                matched_index=None,
+                matched_label="red cube",
+                reasoning="Ambiguous.",
+                confidence="low",
+            ),
+            "disagrees",
+        ),
+    ],
+)
+def test_resolve_reference_rejects_missing_or_inconsistent_output(
+    monkeypatch, parsed_output, reason
+):
+    monkeypatch.setattr(agent_module, "_get_client", lambda: _FakeClient(parsed_output))
+
+    result = agent_module.resolve_reference("the red block", DETECTIONS)
+
+    assert result.matched_index is None
+    assert result.matched_label is None
+    assert result.confidence == "low"
+    assert reason in result.reasoning
+
+
+def test_resolve_reference_parses_sdk_structured_response(monkeypatch):
+    expected = GroundingResult(
+        matched_index=0,
+        matched_label="red cube",
+        reasoning="Only red object in the scene.",
+        confidence="high",
+    )
+
+    def respond(request):
+        body = json.loads(request.content)
+        assert request.url.path == "/v1/messages"
+        assert body["model"] == GROUNDING_CONFIG.model_id
+        assert body["output_config"]["format"]["type"] == "json_schema"
+        assert "the red block" in body["messages"][0]["content"]
+        return httpx2.Response(
+            200,
+            json={
+                "id": "msg_test",
+                "type": "message",
+                "role": "assistant",
+                "model": GROUNDING_CONFIG.model_id,
+                "content": [{"type": "text", "text": expected.model_dump_json()}],
+                "stop_reason": "end_turn",
+                "stop_sequence": None,
+                "usage": {"input_tokens": 10, "output_tokens": 10},
+            },
+        )
+
+    with anthropic.Anthropic(
+        api_key="test-key",
+        base_url="https://example.invalid",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(respond)),
+    ) as client:
+        monkeypatch.setattr(agent_module, "_get_client", lambda: client)
+        assert agent_module.resolve_reference("the red block", DETECTIONS) == expected

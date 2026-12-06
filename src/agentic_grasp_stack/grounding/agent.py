@@ -42,7 +42,8 @@ the robot's left). All positions are in meters.
 
 If the expression is ambiguous, refers to something not in the list, or \
 matches more than one object equally well, set matched_index and \
-matched_label to null and explain why in "reasoning". Never invent an \
+matched_label to null and explain why in "reasoning". For a match, copy \
+the selected detection's label exactly into matched_label. Never invent an \
 object that is not in the provided list, and never guess an index outside \
 the list's range."""
 
@@ -74,6 +75,13 @@ def resolve_reference(expression: str, detections: list[dict]) -> GroundingResul
         output_format=GroundingResult,
     )
     result = response.parsed_output
+    if result is None:
+        return GroundingResult(
+            matched_index=None,
+            matched_label=None,
+            reasoning="Model returned no structured grounding result.",
+            confidence="low",
+        )
 
     if result.matched_index is not None and not (0 <= result.matched_index < len(detections)):
         # Guard against a hallucinated out-of-range index rather than letting
@@ -84,6 +92,20 @@ def resolve_reference(expression: str, detections: list[dict]) -> GroundingResul
             reasoning=(
                 f"Model returned out-of-range index {result.matched_index} "
                 f"for {len(detections)} detections; treating as no match."
+            ),
+            confidence="low",
+        )
+
+    expected_label = (
+        detections[result.matched_index]["label"] if result.matched_index is not None else None
+    )
+    if result.matched_label != expected_label:
+        return GroundingResult(
+            matched_index=None,
+            matched_label=None,
+            reasoning=(
+                f"Model label {result.matched_label!r} disagrees with "
+                f"the selected detection label {expected_label!r}."
             ),
             confidence="low",
         )
