@@ -1,7 +1,7 @@
 [project]
 name = "agentic-grasp-stack"
 version = "0.1.0"
-description = "Multi-agent language-conditioned manipulation stack (PyBullet + ROS2 + Claude agents)"
+description = "Agentic AI for verified pick-and-place from natural-language commands on a simulated Franka Panda using Claude, computer vision, and ROS2"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "pybullet-arm64>=3.2.8",
